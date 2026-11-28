@@ -31,6 +31,32 @@
     
     .tree-line-v { width: 3px; background: #64748b; }
     .tree-line-h { height: 3px; background: #64748b; width: 100%; position: absolute; top: 0; }
+    .lateral-line-h { width: 28px; height: 0; border-top: 3.5px dotted #16a34a; flex-shrink: 0; }
+    .lateral-row-centered { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+
+    .org-children { display: flex; justify-content: center; align-items: flex-start; position: relative; padding-top: 14px; }
+    .org-children.single-branch { padding-top: 0; }
+    .org-child { display: flex; flex-direction: column; align-items: center; position: relative; padding: 0 10px; }
+    .org-child::before, .org-child::after { content: ''; position: absolute; top: 0; width: 50%; height: 3px; background: #64748b; }
+    .org-child::before { right: 50%; }
+    .org-child::after { left: 50%; }
+    .org-child:only-child::before, .org-child:only-child::after { display: none; }
+    .org-child:first-child::before { display: none; }
+    .org-child:last-child::after { display: none; }
+    .org-child-stem { width: 3px; height: 14px; background: #64748b; }
+    .org-child:only-child > .org-child-stem { height: 8px; }
+
+    .org-parents { display: flex; justify-content: center; align-items: flex-end; position: relative; padding-bottom: 14px; }
+    .org-parents.single-branch { padding-bottom: 0; }
+    .org-parent { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; position: relative; padding: 0 10px; }
+    .org-parent::before, .org-parent::after { content: ''; position: absolute; bottom: 0; width: 50%; height: 3px; background: #64748b; }
+    .org-parent::before { right: 50%; }
+    .org-parent::after { left: 50%; }
+    .org-parent:only-child::before, .org-parent:only-child::after { display: none; }
+    .org-parent:first-child::before { display: none; }
+    .org-parent:last-child::after { display: none; }
+    .org-parent-stem { width: 3px; height: 14px; background: #64748b; }
+    .org-parent:only-child > .org-parent-stem { height: 8px; }
 
     .geonet-cluster-marker { background: #ef4444; color: #ffffff; border: 3px solid #ffffff; border-radius: 9999px; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.45); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px; transition: transform 0.15s ease; cursor: pointer; }
     .geonet-cluster-marker:hover { transform: scale(1.1); }
@@ -92,6 +118,10 @@
         <div class="flex items-center justify-between gap-2">
           <label class="text-[11px] text-slate-600 font-medium">Organization:</label>
           <select id="select-org-filter" onchange="renderNetwork()" class="text-[11px] font-semibold bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-slate-800 outline-none max-w-[120px] truncate"></select>
+        </div>
+        <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-[10px] font-semibold text-slate-600">
+          <div class="flex items-center gap-1.5"><span class="inline-block w-5 border-t-[2.5px] border-dashed border-red-500"></span><span>Higher / Lower</span></div>
+          <div class="flex items-center gap-1.5"><span class="inline-block w-5 border-t-[3px] border-dotted border-green-600"></span><span>Lateral</span></div>
         </div>
       </div>
     </div>
@@ -160,25 +190,42 @@
     function renderNetwork() {
       nodesLayerGroup.clearLayers();
       linesLayerGroup.clearLayers();
+      renderNetwork._drawnHierarchy = new Set();
+      renderNetwork._drawnLateral = new Set();
       
       const selectedOrg = document.getElementById('select-org-filter').value;
-      const activeProfiles = selectedOrg === 'ALL' ? PROFILES : PROFILES.filter(p => (p.organization || 'Unassigned') === selectedOrg);
+      let activeProfiles = PROFILES;
+      if (selectedOrg !== 'ALL') {
+        const orgMatches = PROFILES.filter(p => (p.organization || 'Unassigned') === selectedOrg);
+        const lateralPeerIds = new Set();
+        orgMatches.forEach(p => (p.lateralIds || []).forEach(id => lateralPeerIds.add(id)));
+        activeProfiles = PROFILES.filter(p => (p.organization || 'Unassigned') === selectedOrg || lateralPeerIds.has(p.id));
+      }
       if (activeProfiles.length === 0) return;
 
       activeProfiles.forEach(p => {
         const higherConnections = p.supervisorIds || [];
-        higherConnections.forEach(targetId => {
+        const lowerConnections = p.subordinateIds || [];
+        [...higherConnections, ...lowerConnections].forEach(targetId => {
           const target = activeProfiles.find(t => t.id === targetId);
-          if (target) {
-            L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#ef4444', weight: 2.5, opacity: 0.6, dashArray: '6, 6' }).addTo(linesLayerGroup);
+          if (target && target.id !== p.id) {
+            const pairKey = [p.id, target.id].sort().join(':');
+            if (! renderNetwork._drawnHierarchy.has(pairKey)) {
+              renderNetwork._drawnHierarchy.add(pairKey);
+              L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#ef4444', weight: 2.5, opacity: 0.7, dashArray: '6, 6' }).addTo(linesLayerGroup);
+            }
           }
         });
-        
-        const lowerConnections = p.subordinateIds || [];
-        lowerConnections.forEach(targetId => {
+
+        const lateralConnections = p.lateralIds || [];
+        lateralConnections.forEach(targetId => {
           const target = activeProfiles.find(t => t.id === targetId);
-          if (target) {
-            L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#ef4444', weight: 2.5, opacity: 0.6, dashArray: '6, 6' }).addTo(linesLayerGroup);
+          if (target && target.id !== p.id) {
+            const pairKey = [p.id, target.id].sort().join(':');
+            if (! renderNetwork._drawnLateral.has(pairKey)) {
+              renderNetwork._drawnLateral.add(pairKey);
+              L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#16a34a', weight: 3.5, opacity: 0.9, lineCap: 'round', dashArray: '1, 8' }).addTo(linesLayerGroup);
+            }
           }
         });
       });
@@ -225,10 +272,15 @@
       return L.marker([profile.lat, profile.lng], { icon }).on('click', () => openSidebar(profile));
     }
 
-    function buildOrgNode(profile, isActive = false) {
+    function buildOrgNode(profile, isActive = false, isLateral = false) {
       if(!profile) return '';
-      const activeClass = isActive ? 'border-[#9f1239] bg-[#f87171] border-[4px]' : 'border-[#94a3b8] bg-[#cbd5e1] border-[3px] hover:border-slate-500 transition';
-      const imgHtml = profile.portrait ? `<img src="${profile.portrait}" class="w-full h-full object-cover" draggable="false">` : `<i class="fa-solid fa-user text-white"></i>`;
+      const activeClass = isActive
+        ? 'border-[#9f1239] bg-[#f87171] border-[4px]'
+        : (isLateral
+            ? 'border-[#16a34a] bg-[#dcfce7] border-[3px] hover:border-green-700 transition'
+            : 'border-[#94a3b8] bg-[#cbd5e1] border-[3px] hover:border-slate-500 transition');
+      const iconColor = isLateral && !isActive ? 'text-green-700' : 'text-white';
+      const imgHtml = profile.portrait ? `<img src="${profile.portrait}" class="w-full h-full object-cover" draggable="false">` : `<i class="fa-solid fa-user ${iconColor}"></i>`;
       return `
         <div class="flex flex-col items-center cursor-pointer group" onclick="openSidebarById('${profile.id}')">
           <div class="w-[50px] h-[50px] rounded-lg flex items-center justify-center text-xl overflow-hidden mb-1 shadow-sm ${activeClass}">
@@ -236,6 +288,113 @@
           </div>
           <div class="text-[11px] font-bold text-slate-700 text-center max-w-[80px] leading-tight group-hover:text-red-600 transition">${profile.name}</div>
         </div>`;
+    }
+
+    function renderNodeWithLaterals(node, activeId, hierarchyIds, shownLateralPairs) {
+      const mainHtml = buildOrgNode(node, node.id === activeId, false);
+      const laterals = (node.lateralIds || [])
+        .map(id => PROFILES.find(x => x.id === id))
+        .filter(lat => {
+          if (!lat || lat.id === node.id) return false;
+          const pairKey = [node.id, lat.id].sort().join(':');
+          if (shownLateralPairs.has(pairKey)) return false;
+          if (hierarchyIds.has(lat.id) && node.id !== activeId && lat.id !== activeId) return false;
+          shownLateralPairs.add(pairKey);
+          return true;
+        });
+
+      if (laterals.length === 0) return mainHtml;
+
+      const latCards = laterals.map((lat, idx) => `
+        ${idx > 0 ? '<div class="lateral-line-h"></div>' : ''}
+        ${buildOrgNode(lat, lat.id === activeId, true)}
+      `).join('');
+
+      return `
+        <div class="lateral-row-centered">
+          <div></div>
+          ${mainHtml}
+          <div class="flex items-center">
+            <div class="lateral-line-h" title="Lateral Connection"></div>
+            <div class="flex items-center">${latCards}</div>
+          </div>
+        </div>`;
+    }
+
+    function buildFullNetworkHtml(activeProfile) {
+      // Collect all profiles in the same up/down hierarchy component
+      const hierarchyIds = new Set();
+      const queue = [activeProfile.id];
+      while (queue.length > 0) {
+        const currId = queue.shift();
+        if (hierarchyIds.has(currId)) continue;
+        const curr = PROFILES.find(x => x.id === currId);
+        if (!curr) continue;
+        hierarchyIds.add(currId);
+        [...(curr.supervisorIds || []), ...(curr.subordinateIds || [])].forEach(nextId => {
+          if (!hierarchyIds.has(nextId) && PROFILES.some(x => x.id === nextId)) queue.push(nextId);
+        });
+      }
+
+      const shownLateralPairs = new Set();
+      const compProfiles = [...hierarchyIds].map(id => PROFILES.find(x => x.id === id)).filter(Boolean);
+      const roots = compProfiles.filter(p => !(p.supervisorIds || []).some(supId => hierarchyIds.has(supId)));
+      const isCleanSingleRootTree = roots.length === 1 && compProfiles.every(p => (p.supervisorIds || []).filter(supId => hierarchyIds.has(supId)).length <= 1);
+
+      function renderSubtreeDown(node, visited) {
+        visited.add(node.id);
+        const nodeHtml = renderNodeWithLaterals(node, activeProfile.id, hierarchyIds, shownLateralPairs);
+        const subs = (node.subordinateIds || [])
+          .map(id => PROFILES.find(x => x.id === id))
+          .filter(s => s && !visited.has(s.id));
+
+        if (subs.length === 0) return `<div class="flex flex-col items-center">${nodeHtml}</div>`;
+        subs.forEach(s => visited.add(s.id));
+
+        const singleClass = subs.length === 1 ? 'single-branch' : '';
+        const childrenHtml = subs.map(s => `
+          <div class="org-child">
+            <div class="org-child-stem"></div>
+            ${renderSubtreeDown(s, visited)}
+          </div>`).join('');
+
+        return `
+          <div class="flex flex-col items-center">
+            ${nodeHtml}
+            <div class="tree-line-v h-3.5"></div>
+            <div class="org-children ${singleClass}">${childrenHtml}</div>
+          </div>`;
+      }
+
+      if (isCleanSingleRootTree) {
+        const visited = new Set();
+        const treeHtml = renderSubtreeDown(roots[0], visited);
+        if (visited.size === hierarchyIds.size) return treeHtml;
+      }
+
+      // General fallback for multi-supervisor DAGs or cycles: full ancestors up + full descendants down
+      const visited = new Set([activeProfile.id]);
+      function renderAncestorsUp(node) {
+        const sups = (node.supervisorIds || [])
+          .map(id => PROFILES.find(x => x.id === id))
+          .filter(s => s && !visited.has(s.id));
+        if (sups.length === 0) return '';
+        sups.forEach(s => visited.add(s.id));
+
+        const singleClass = sups.length === 1 ? 'single-branch' : '';
+        const parentsHtml = sups.map(s => `
+          <div class="org-parent">
+            ${renderAncestorsUp(s)}
+            ${renderNodeWithLaterals(s, activeProfile.id, hierarchyIds, shownLateralPairs)}
+            <div class="org-parent-stem"></div>
+          </div>`).join('');
+
+        return `<div class="org-parents ${singleClass}">${parentsHtml}</div><div class="tree-line-v h-3.5"></div>`;
+      }
+
+      const upHtml = renderAncestorsUp(activeProfile);
+      const downTreeHtml = renderSubtreeDown(activeProfile, visited);
+      return `<div class="flex flex-col items-center">${upHtml}${downTreeHtml}</div>`;
     }
 
     function openSidebarById(id) { const p = PROFILES.find(x => x.id === id); if(p) openSidebar(p); }
@@ -251,7 +410,7 @@
       document.getElementById('sb-org').textContent = profile.organization || '--------';
       
       const currentApi = new URLSearchParams(window.location.search).get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
-      document.getElementById('sb-seemore').href = `profile.html?id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
+      document.getElementById('sb-seemore').href = `profile.html?v=16&id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
 
       const portraitContainer = document.getElementById('sb-portrait-container');
       if (profile.portrait) { document.getElementById('sb-portrait').src = profile.portrait; portraitContainer.classList.remove('hidden'); } 
@@ -277,22 +436,7 @@
       misconductContainer.innerHTML = misconductHtml;
 
       const orgCanvasContent = document.getElementById('org-canvas-content');
-      let orgHtml = `<div class="flex flex-col items-center">`;
-      const supIds = profile.supervisorIds || [];
-      if (supIds.length > 0) {
-        orgHtml += `<div class="flex gap-6 justify-center">`;
-        supIds.forEach(id => { const s = PROFILES.find(x => x.id === id); if(s) orgHtml += buildOrgNode(s); });
-        orgHtml += `</div><div class="tree-line-v h-6"></div>`;
-      }
-      orgHtml += buildOrgNode(profile, true);
-      const subIds = profile.subordinateIds || [];
-      if (subIds.length > 0) {
-        orgHtml += `<div class="tree-line-v h-6"></div><div class="relative w-full flex justify-center gap-6 pt-4 border-t-2 border-slate-500 mt-[-2px]">`;
-        subIds.forEach(id => { const s = PROFILES.find(x => x.id === id); if(s) orgHtml += `<div class="relative -mt-4 flex flex-col items-center"><div class="tree-line-v h-4"></div>${buildOrgNode(s)}</div>`; });
-        orgHtml += `</div>`;
-      }
-      orgHtml += `</div>`;
-      orgCanvasContent.innerHTML = orgHtml;
+      orgCanvasContent.innerHTML = buildFullNetworkHtml(profile);
     }
 
     function closeSidebar() { document.getElementById('left-sidebar').classList.remove('active'); setTimeout(() => map.invalidateSize(), 50); }
@@ -305,7 +449,36 @@
           return;
       }
       document.getElementById('error-banner').style.display = 'none';
-      PROFILES = rawList.map(p => { return { ...p, lat: parseFloat(p.lat), lng: parseFloat(p.lng) }; }).filter(p => !isNaN(p.lat) && !isNaN(p.lng));
+      const toIdList = (arr, selfId) => Array.isArray(arr) ? [...new Set(arr.map(x => String(x)).filter(x => x && x !== selfId))] : [];
+      PROFILES = rawList.map(p => {
+        const id = String(p.id);
+        return {
+          ...p,
+          id,
+          lat: parseFloat(p.lat),
+          lng: parseFloat(p.lng),
+          supervisorIds: toIdList(p.supervisorIds, id),
+          subordinateIds: toIdList(p.subordinateIds, id),
+          lateralIds: toIdList(p.lateralIds || p.connections_lateral, id)
+        };
+      }).filter(p => !isNaN(p.lat) && !isNaN(p.lng));
+
+      // Ensure reciprocal higher/lower and lateral connections across all profiles
+      const byId = new Map(PROFILES.map(p => [p.id, p]));
+      PROFILES.forEach(p => {
+        p.supervisorIds.forEach(supId => {
+          const sup = byId.get(supId);
+          if (sup && !sup.subordinateIds.includes(p.id)) sup.subordinateIds.push(p.id);
+        });
+        p.subordinateIds.forEach(subId => {
+          const sub = byId.get(subId);
+          if (sub && !sub.supervisorIds.includes(p.id)) sub.supervisorIds.push(p.id);
+        });
+        p.lateralIds.forEach(latId => {
+          const lat = byId.get(latId);
+          if (lat && !lat.lateralIds.includes(p.id)) lat.lateralIds.push(p.id);
+        });
+      });
 
       const orgSelect = document.getElementById('select-org-filter');
       const orgs = [...new Set(PROFILES.map(p => p.organization || 'Unassigned'))].sort();
@@ -316,7 +489,7 @@
     }
 
     async function syncProfiles() {
-      const apiEndpoint = new URLSearchParams(window.location.search).get('api');
+      const apiEndpoint = new URLSearchParams(window.location.search).get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
       if(apiEndpoint) {
         try {
           const res = await fetch(apiEndpoint, { cache: 'no-store' });
