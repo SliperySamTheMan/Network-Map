@@ -31,8 +31,6 @@
     
     .tree-line-v { width: 3px; background: #64748b; }
     .tree-line-h { height: 3px; background: #64748b; width: 100%; position: absolute; top: 0; }
-    .lateral-line-h { width: 28px; height: 0; border-top: 3.5px dotted #16a34a; flex-shrink: 0; }
-    .lateral-row-centered { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 
     .org-children { display: flex; justify-content: center; align-items: flex-start; position: relative; padding-top: 14px; }
     .org-children.single-branch { padding-top: 0; }
@@ -118,10 +116,6 @@
         <div class="flex items-center justify-between gap-2">
           <label class="text-[11px] text-slate-600 font-medium">Organization:</label>
           <select id="select-org-filter" onchange="renderNetwork()" class="text-[11px] font-semibold bg-slate-100 border border-slate-200 rounded-lg px-2 py-1 text-slate-800 outline-none max-w-[120px] truncate"></select>
-        </div>
-        <div class="mt-3 pt-2.5 border-t border-slate-200 flex items-center justify-between text-[10px] font-semibold text-slate-600">
-          <div class="flex items-center gap-1.5"><span class="inline-block w-5 border-t-[2.5px] border-dashed border-red-500"></span><span>Higher / Lower</span></div>
-          <div class="flex items-center gap-1.5"><span class="inline-block w-5 border-t-[3px] border-dotted border-green-600"></span><span>Lateral</span></div>
         </div>
       </div>
     </div>
@@ -272,15 +266,10 @@
       return L.marker([profile.lat, profile.lng], { icon }).on('click', () => openSidebar(profile));
     }
 
-    function buildOrgNode(profile, isActive = false, isLateral = false) {
+    function buildOrgNode(profile, isActive = false) {
       if(!profile) return '';
-      const activeClass = isActive
-        ? 'border-[#9f1239] bg-[#f87171] border-[4px]'
-        : (isLateral
-            ? 'border-[#16a34a] bg-[#dcfce7] border-[3px] hover:border-green-700 transition'
-            : 'border-[#94a3b8] bg-[#cbd5e1] border-[3px] hover:border-slate-500 transition');
-      const iconColor = isLateral && !isActive ? 'text-green-700' : 'text-white';
-      const imgHtml = profile.portrait ? `<img src="${profile.portrait}" class="w-full h-full object-cover" draggable="false">` : `<i class="fa-solid fa-user ${iconColor}"></i>`;
+      const activeClass = isActive ? 'border-[#9f1239] bg-[#f87171] border-[4px]' : 'border-[#94a3b8] bg-[#cbd5e1] border-[3px] hover:border-slate-500 transition';
+      const imgHtml = profile.portrait ? `<img src="${profile.portrait}" class="w-full h-full object-cover" draggable="false">` : `<i class="fa-solid fa-user text-white"></i>`;
       return `
         <div class="flex flex-col items-center cursor-pointer group" onclick="openSidebarById('${profile.id}')">
           <div class="w-[50px] h-[50px] rounded-lg flex items-center justify-center text-xl overflow-hidden mb-1 shadow-sm ${activeClass}">
@@ -290,39 +279,8 @@
         </div>`;
     }
 
-    function renderNodeWithLaterals(node, activeId, hierarchyIds, shownLateralPairs) {
-      const mainHtml = buildOrgNode(node, node.id === activeId, false);
-      const laterals = (node.lateralIds || [])
-        .map(id => PROFILES.find(x => x.id === id))
-        .filter(lat => {
-          if (!lat || lat.id === node.id) return false;
-          const pairKey = [node.id, lat.id].sort().join(':');
-          if (shownLateralPairs.has(pairKey)) return false;
-          if (hierarchyIds.has(lat.id) && node.id !== activeId && lat.id !== activeId) return false;
-          shownLateralPairs.add(pairKey);
-          return true;
-        });
-
-      if (laterals.length === 0) return mainHtml;
-
-      const latCards = laterals.map((lat, idx) => `
-        ${idx > 0 ? '<div class="lateral-line-h"></div>' : ''}
-        ${buildOrgNode(lat, lat.id === activeId, true)}
-      `).join('');
-
-      return `
-        <div class="lateral-row-centered">
-          <div></div>
-          ${mainHtml}
-          <div class="flex items-center">
-            <div class="lateral-line-h" title="Lateral Connection"></div>
-            <div class="flex items-center">${latCards}</div>
-          </div>
-        </div>`;
-    }
-
-    function buildFullNetworkHtml(activeProfile) {
-      // Collect all profiles in the same up/down hierarchy component
+    function buildOrgTreeHtml(activeProfile) {
+      // Collect all profiles in the same Higher/Lower hierarchy component
       const hierarchyIds = new Set();
       const queue = [activeProfile.id];
       while (queue.length > 0) {
@@ -336,14 +294,13 @@
         });
       }
 
-      const shownLateralPairs = new Set();
       const compProfiles = [...hierarchyIds].map(id => PROFILES.find(x => x.id === id)).filter(Boolean);
       const roots = compProfiles.filter(p => !(p.supervisorIds || []).some(supId => hierarchyIds.has(supId)));
       const isCleanSingleRootTree = roots.length === 1 && compProfiles.every(p => (p.supervisorIds || []).filter(supId => hierarchyIds.has(supId)).length <= 1);
 
       function renderSubtreeDown(node, visited) {
         visited.add(node.id);
-        const nodeHtml = renderNodeWithLaterals(node, activeProfile.id, hierarchyIds, shownLateralPairs);
+        const nodeHtml = buildOrgNode(node, node.id === activeProfile.id);
         const subs = (node.subordinateIds || [])
           .map(id => PROFILES.find(x => x.id === id))
           .filter(s => s && !visited.has(s.id));
@@ -372,7 +329,7 @@
         if (visited.size === hierarchyIds.size) return treeHtml;
       }
 
-      // General fallback for multi-supervisor DAGs or cycles: full ancestors up + full descendants down
+      // Fallback for multi-supervisor DAGs or cycles: full ancestors up + full descendants down
       const visited = new Set([activeProfile.id]);
       function renderAncestorsUp(node) {
         const sups = (node.supervisorIds || [])
@@ -385,7 +342,7 @@
         const parentsHtml = sups.map(s => `
           <div class="org-parent">
             ${renderAncestorsUp(s)}
-            ${renderNodeWithLaterals(s, activeProfile.id, hierarchyIds, shownLateralPairs)}
+            ${buildOrgNode(s, s.id === activeProfile.id)}
             <div class="org-parent-stem"></div>
           </div>`).join('');
 
@@ -436,7 +393,7 @@
       misconductContainer.innerHTML = misconductHtml;
 
       const orgCanvasContent = document.getElementById('org-canvas-content');
-      orgCanvasContent.innerHTML = buildFullNetworkHtml(profile);
+      orgCanvasContent.innerHTML = buildOrgTreeHtml(profile);
     }
 
     function closeSidebar() { document.getElementById('left-sidebar').classList.remove('active'); setTimeout(() => map.invalidateSize(), 50); }

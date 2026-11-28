@@ -15,8 +15,6 @@
     /* Org Chart Styling */
     .org-canvas { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 12px; min-width: max-content; }
     .tree-line-v { width: 2.5px; background: #64748b; }
-    .lateral-line-h { width: 22px; height: 0; border-top: 3px dotted #16a34a; flex-shrink: 0; }
-    .lateral-row-centered { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
 
     .org-children { display: flex; justify-content: center; align-items: flex-start; position: relative; padding-top: 12px; }
     .org-children.single-branch { padding-top: 0; }
@@ -232,15 +230,10 @@
       buildOrgChart(profile);
     }
 
-    function createOrgNode(p, isActive = false, isLateral = false) {
+    function createOrgNode(p, isActive = false) {
       if(!p) return '';
-      const activeClass = isActive
-        ? 'border-[#9f1239] bg-[#f87171] border-[3px]'
-        : (isLateral
-            ? 'border-[#16a34a] bg-[#dcfce7] border-[2.5px] hover:border-green-700 transition'
-            : 'border-[#94a3b8] bg-[#cbd5e1] border-[2px] hover:border-slate-500 transition');
-      const iconColor = isLateral && !isActive ? 'text-green-700' : 'text-white';
-      const imgHtml = p.portrait ? `<img src="${p.portrait}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-user ${iconColor} text-xs"></i>`;
+      const activeClass = isActive ? 'border-[#9f1239] bg-[#f87171] border-[3px]' : 'border-[#94a3b8] bg-[#cbd5e1] border-[2px] hover:border-slate-500 transition';
+      const imgHtml = p.portrait ? `<img src="${p.portrait}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-user text-white text-xs"></i>`;
       
       return `
         <a href="?v=16&id=${p.id}&api=${encodeURIComponent(CURRENT_API_ENDPOINT)}" class="flex flex-col items-center group no-underline">
@@ -249,37 +242,6 @@
           </div>
           <div class="text-[10px] font-bold text-slate-700 text-center max-w-[68px] leading-tight group-hover:text-red-600 transition">${p.name}</div>
         </a>`;
-    }
-
-    function renderProfileNodeWithLaterals(node, activeId, hierarchyIds, shownLateralPairs) {
-      const mainHtml = createOrgNode(node, node.id === activeId, false);
-      const laterals = (node.lateralIds || [])
-        .map(id => ALL_PROFILES.find(x => x.id === id))
-        .filter(lat => {
-          if (!lat || lat.id === node.id) return false;
-          const pairKey = [node.id, lat.id].sort().join(':');
-          if (shownLateralPairs.has(pairKey)) return false;
-          if (hierarchyIds.has(lat.id) && node.id !== activeId && lat.id !== activeId) return false;
-          shownLateralPairs.add(pairKey);
-          return true;
-        });
-
-      if (laterals.length === 0) return mainHtml;
-
-      const latCards = laterals.map((lat, idx) => `
-        ${idx > 0 ? '<div class="lateral-line-h"></div>' : ''}
-        ${createOrgNode(lat, lat.id === activeId, true)}
-      `).join('');
-
-      return `
-        <div class="lateral-row-centered">
-          <div></div>
-          ${mainHtml}
-          <div class="flex items-center">
-            <div class="lateral-line-h" title="Lateral Connection"></div>
-            <div class="flex items-center">${latCards}</div>
-          </div>
-        </div>`;
     }
 
     function buildOrgChart(profile) {
@@ -296,14 +258,13 @@
         });
       }
 
-      const shownLateralPairs = new Set();
       const compProfiles = [...hierarchyIds].map(id => ALL_PROFILES.find(x => x.id === id)).filter(Boolean);
       const roots = compProfiles.filter(p => !(p.supervisorIds || []).some(supId => hierarchyIds.has(supId)));
       const isCleanSingleRootTree = roots.length === 1 && compProfiles.every(p => (p.supervisorIds || []).filter(supId => hierarchyIds.has(supId)).length <= 1);
 
       function renderSubtreeDown(node, visited) {
         visited.add(node.id);
-        const nodeHtml = renderProfileNodeWithLaterals(node, profile.id, hierarchyIds, shownLateralPairs);
+        const nodeHtml = createOrgNode(node, node.id === profile.id);
         const subs = (node.subordinateIds || [])
           .map(id => ALL_PROFILES.find(x => x.id === id))
           .filter(s => s && !visited.has(s.id));
@@ -347,7 +308,7 @@
         const parentsHtml = sups.map(s => `
           <div class="org-parent">
             ${renderAncestorsUp(s)}
-            ${renderProfileNodeWithLaterals(s, profile.id, hierarchyIds, shownLateralPairs)}
+            ${createOrgNode(s, s.id === profile.id)}
             <div class="org-parent-stem"></div>
           </div>`).join('');
 
