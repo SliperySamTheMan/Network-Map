@@ -44,12 +44,28 @@
     #doc-modal { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(4px); align-items: center; justify-content: center; padding: 1rem; }
     #doc-modal.active { display: flex; }
     .modal-content { background: white; width: 98%; max-width: 1800px; height: 98vh; border-radius: 16px; position: relative; display: flex; flex-direction: column; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5); overflow: hidden; border: 4px solid #cbd5e1; }
-    .modal-header { padding: 16px 24px; background: #f1f5f9; border-bottom: 2px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; }
-    .modal-body { flex: 1; position: relative; background: #334155; } 
+    .modal-header { padding: 14px 24px; background: #f1f5f9; border-bottom: 2px solid #cbd5e1; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+    .modal-body { flex: 1; position: relative; background: #1e293b; overflow: hidden; display: flex; align-items: center; justify-content: center; } 
     
     /* Document Close Button */
-    .close-btn { color: #ef4444; background: white; border: 2px solid #ef4444; border-radius: 8px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 6px rgba(239,68,68,0.2); }
+    .close-btn { color: #ef4444; background: white; border: 2px solid #ef4444; border-radius: 8px; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; font-size: 24px; cursor: pointer; transition: all 0.2s; box-shadow: 0 4px 6px rgba(239,68,68,0.2); flex-shrink: 0; }
     .close-btn:hover { background: #ef4444; color: white; transform: scale(1.05); }
+
+    /* Summary Rich Text & Hyperlink Styling */
+    #p-summary { overflow-wrap: anywhere; word-break: break-word; }
+    #p-summary p { margin-bottom: 1rem; }
+    #p-summary p:last-child { margin-bottom: 0; }
+    #p-summary h1, #p-summary h2, #p-summary h3, #p-summary h4 { font-weight: 800; color: #0f172a; margin-top: 1.25rem; margin-bottom: 0.5rem; line-height: 1.3; }
+    #p-summary h1 { font-size: 1.5rem; }
+    #p-summary h2 { font-size: 1.3rem; }
+    #p-summary h3 { font-size: 1.125rem; }
+    #p-summary ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 1rem; }
+    #p-summary ol { list-style-type: decimal; padding-left: 1.5rem; margin-bottom: 1rem; }
+    #p-summary li { margin-bottom: 0.35rem; }
+    #p-summary blockquote { border-left: 4px solid #cbd5e1; padding-left: 1rem; color: #475569; font-style: italic; margin: 1rem 0; }
+    #p-summary strong, #p-summary b { font-weight: 700; color: #0f172a; }
+    #p-summary a { color: #2563eb; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: color 0.15s ease; }
+    #p-summary a:hover { color: #1d4ed8; }
 
     /* Custom Scrollbar */
     .custom-scroll::-webkit-scrollbar { width: 8px; }
@@ -113,14 +129,21 @@
   </div>
 
   <!-- Document Modal Overlay -->
-  <div id="doc-modal">
+  <div id="doc-modal" onclick="if (event.target === this) closeDocument()">
     <div class="modal-content">
       <div class="modal-header">
         <h3 id="modal-title" class="text-xl font-bold text-slate-800 truncate pr-4">Document Viewer</h3>
-        <button onclick="closeDocument()" class="close-btn"><i class="fa-solid fa-xmark"></i></button>
+        <div class="flex items-center gap-3 shrink-0">
+          <a id="modal-open-external" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 transition">
+            <span>Open in New Tab</span>
+            <i class="fa-solid fa-arrow-up-right-from-square text-xs"></i>
+          </a>
+          <button onclick="closeDocument()" class="close-btn" title="Close (Esc)"><i class="fa-solid fa-xmark"></i></button>
+        </div>
       </div>
       <div class="modal-body">
-        <iframe id="modal-iframe" src="" class="absolute inset-0 w-full h-full border-none bg-slate-100" allowfullscreen></iframe>
+        <iframe id="modal-iframe" src="" class="absolute inset-0 w-full h-full border-none bg-slate-100 hidden" allowfullscreen></iframe>
+        <div id="modal-media-container" class="hidden w-full h-full flex items-center justify-center p-4"></div>
       </div>
     </div>
   </div>
@@ -170,7 +193,7 @@
       const apiEndpoint = urlParams.get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
       CURRENT_API_ENDPOINT = apiEndpoint;
 
-      document.getElementById('btn-back').href = `index.html?v=17&api=${encodeURIComponent(apiEndpoint)}`;
+      document.getElementById('btn-back').href = `index.html?v=${Date.now()}&api=${encodeURIComponent(apiEndpoint)}`;
 
       if(!targetId) {
           document.getElementById('p-name').textContent = "Error: No Profile ID provided.";
@@ -211,23 +234,125 @@
       }
       document.getElementById('p-misconduct').innerHTML = misconductHtml;
 
-      document.getElementById('p-summary').innerHTML = profile.summary || '<p class="text-slate-400 italic text-center mt-10">No summary available.</p>';
-
-      let docsHtml = '';
-      if (profile.documents && profile.documents.length > 0) {
-          profile.documents.forEach((doc) => {
-              docsHtml += `
-                <button onclick="openDocument('${doc.url}', '${doc.title.replace(/'/g, "\\'")}')" class="text-left text-[15px] font-semibold text-blue-600 hover:text-blue-800 hover:underline transition truncate w-full">
-                  ${doc.title}
-                </button>
-              `;
-          });
-      } else {
-          docsHtml = '<p class="text-slate-400 italic text-center mt-4 text-sm">No related documents.</p>';
-      }
-      document.getElementById('p-documents').innerHTML = docsHtml;
-
+      renderSummary(profile);
+      renderSources(profile);
       buildOrgChart(profile);
+    }
+
+    function normalizeUrlKey(url) {
+      if (!url) return '';
+      return String(url).trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+    }
+
+    function isDirectMediaUrl(url) {
+      if (!url) return false;
+      const clean = String(url).split('?')[0].split('#')[0].toLowerCase();
+      return /\.(pdf|png|jpe?g|gif|webp|svg|mp4|webm|mov|txt)$/i.test(clean) || clean.includes('/wp-content/uploads/');
+    }
+
+    function renderSummary(profile) {
+      const container = document.getElementById('p-summary');
+      const docs = Array.isArray(profile.documents) ? profile.documents : [];
+      let rawHtml = profile.summary || '';
+
+      if (!rawHtml.trim()) {
+        container.innerHTML = '<p class="text-slate-400 italic text-center mt-10">No summary available.</p>';
+        return;
+      }
+
+      // Build lookup maps for profile Source documents (by title, URL, and WordPress permalink)
+      const docByTitle = new Map();
+      const docByUrl = new Map();
+      docs.forEach(doc => {
+        if (doc.title) docByTitle.set(doc.title.trim().toLowerCase(), doc);
+        if (doc.url) docByUrl.set(normalizeUrlKey(doc.url), doc);
+        if (doc.permalink) docByUrl.set(normalizeUrlKey(doc.permalink), doc);
+      });
+
+      // Fallback conversion for [[Document Title]] or [[Document Title | Display Text]] citations
+      rawHtml = rawHtml.replace(/\[\[([^\]|]+?)(?:\|([^\]]+?))?\]\]/g, (match, refTitle, customLabel) => {
+        const matchedDoc = docByTitle.get(refTitle.trim().toLowerCase());
+        if (!matchedDoc) return match;
+        const label = (customLabel || matchedDoc.title).trim();
+        const safeUrl = matchedDoc.url.replace(/"/g, '&quot;');
+        const safeTitle = matchedDoc.title.replace(/"/g, '&quot;');
+        return `<a href="${safeUrl}" data-doc-modal="1" data-doc-url="${safeUrl}" data-doc-title="${safeTitle}">${label}</a>`;
+      });
+
+      // Fallback conversion for Markdown-style links [Link Text](https://...) outside existing HTML tags
+      rawHtml = rawHtml.replace(/(^|[^"'>])\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (match, prefix, label, url) => {
+        const safeUrl = url.replace(/"/g, '&quot;');
+        return `${prefix}<a href="${safeUrl}">${label}</a>`;
+      });
+
+      container.innerHTML = rawHtml;
+
+      // Wire up every hyperlink in Summary:
+      // - Internal source documents & media files open inside the Document Viewer modal
+      // - External websites open cleanly in a new browser tab
+      container.querySelectorAll('a').forEach(link => {
+        let rawHref = (link.getAttribute('href') || '').trim();
+        const explicitDocUrl = (link.getAttribute('data-doc-url') || '').trim();
+        const explicitDocTitle = (link.getAttribute('data-doc-title') || '').trim();
+
+        if (!rawHref && !explicitDocUrl) return;
+        if (/^\s*javascript:/i.test(rawHref)) {
+          link.removeAttribute('href');
+          return;
+        }
+        if (rawHref && !/^(https?:|mailto:|tel:|\/|#)/i.test(rawHref)) {
+          rawHref = 'https://' + rawHref;
+          link.setAttribute('href', rawHref);
+        }
+
+        const matchedDoc = docByUrl.get(normalizeUrlKey(explicitDocUrl || rawHref));
+        const isModalDoc = Boolean(
+          explicitDocUrl ||
+          link.getAttribute('data-doc-modal') === '1' ||
+          matchedDoc ||
+          isDirectMediaUrl(rawHref)
+        );
+
+        if (isModalDoc) {
+          const modalUrl = explicitDocUrl || (matchedDoc ? matchedDoc.url : rawHref);
+          const modalTitle = explicitDocTitle || (matchedDoc ? matchedDoc.title : (link.textContent.trim() || 'Source Document'));
+          link.setAttribute('href', modalUrl);
+          link.removeAttribute('target');
+          link.title = `Open document: ${modalTitle}`;
+          link.addEventListener('click', (e) => {
+            e.preventDefault();
+            openDocument(modalUrl, modalTitle);
+          });
+          if (!link.querySelector('.summary-link-icon')) {
+            link.insertAdjacentHTML('beforeend', '<i class="fa-regular fa-file-lines summary-link-icon text-[12px] ml-1 opacity-75" aria-hidden="true"></i>');
+          }
+        } else {
+          link.setAttribute('target', '_blank');
+          link.setAttribute('rel', 'noopener noreferrer');
+          link.title = `Open external website: ${rawHref}`;
+          if (!link.querySelector('.summary-link-icon')) {
+            link.insertAdjacentHTML('beforeend', '<i class="fa-solid fa-arrow-up-right-from-square summary-link-icon text-[11px] ml-1 opacity-70" aria-hidden="true"></i>');
+          }
+        }
+      });
+    }
+
+    function renderSources(profile) {
+      const docsContainer = document.getElementById('p-documents');
+      docsContainer.innerHTML = '';
+      if (profile.documents && profile.documents.length > 0) {
+        profile.documents.forEach((doc) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'text-left text-[15px] font-semibold text-blue-600 hover:text-blue-800 hover:underline transition truncate w-full';
+          btn.textContent = doc.title;
+          btn.title = doc.title;
+          btn.addEventListener('click', () => openDocument(doc.url, doc.title));
+          docsContainer.appendChild(btn);
+        });
+      } else {
+        docsContainer.innerHTML = '<p class="text-slate-400 italic text-center mt-4 text-sm">No related documents.</p>';
+      }
     }
 
     function createOrgNode(p, isActive = false) {
@@ -236,7 +361,7 @@
       const imgHtml = p.portrait ? `<img src="${p.portrait}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-user text-white text-xs"></i>`;
       
       return `
-        <a href="?v=17&id=${p.id}&api=${encodeURIComponent(CURRENT_API_ENDPOINT)}" class="flex flex-col items-center group no-underline">
+        <a href="?v=${Date.now()}&id=${p.id}&api=${encodeURIComponent(CURRENT_API_ENDPOINT)}" class="flex flex-col items-center group no-underline">
           <div class="w-[38px] h-[38px] rounded-md flex items-center justify-center overflow-hidden mb-1 shadow-sm ${activeClass}">
             ${imgHtml}
           </div>
@@ -321,15 +446,53 @@
     }
 
     function openDocument(url, title) {
-      document.getElementById('modal-title').textContent = title;
-      document.getElementById('modal-iframe').src = url;
+      const iframe = document.getElementById('modal-iframe');
+      const mediaBox = document.getElementById('modal-media-container');
+      const extBtn = document.getElementById('modal-open-external');
+
+      document.getElementById('modal-title').textContent = title || 'Document Viewer';
+      extBtn.href = url;
+
+      mediaBox.innerHTML = '';
+      mediaBox.classList.add('hidden');
+      iframe.classList.add('hidden');
+      iframe.src = '';
+
+      const cleanPath = String(url).split('?')[0].split('#')[0].toLowerCase();
+      if (/\.(png|jpe?g|gif|webp|svg)$/i.test(cleanPath)) {
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = title || 'Document image';
+        img.className = 'max-w-full max-h-full object-contain rounded shadow-lg bg-white';
+        mediaBox.appendChild(img);
+        mediaBox.classList.remove('hidden');
+      } else if (/\.(mp4|webm|mov)$/i.test(cleanPath)) {
+        const video = document.createElement('video');
+        video.src = url;
+        video.controls = true;
+        video.autoplay = true;
+        video.className = 'max-w-full max-h-full rounded shadow-lg bg-black';
+        mediaBox.appendChild(video);
+        mediaBox.classList.remove('hidden');
+      } else {
+        iframe.src = url;
+        iframe.classList.remove('hidden');
+      }
+
       document.getElementById('doc-modal').classList.add('active');
     }
 
     function closeDocument() {
       document.getElementById('doc-modal').classList.remove('active');
-      document.getElementById('modal-iframe').src = ''; 
+      document.getElementById('modal-iframe').src = '';
+      document.getElementById('modal-media-container').innerHTML = '';
     }
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('doc-modal').classList.contains('active')) {
+        closeDocument();
+      }
+    });
 
     loadProfileData();
   </script>

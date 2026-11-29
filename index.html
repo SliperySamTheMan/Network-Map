@@ -392,7 +392,7 @@
       document.getElementById('sb-org').textContent = profile.organization || '--------';
       
       const currentApi = new URLSearchParams(window.location.search).get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
-      document.getElementById('sb-seemore').href = `profile.html?v=17&id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
+      document.getElementById('sb-seemore').href = `profile.html?v=${Date.now()}&id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
 
       const portraitContainer = document.getElementById('sb-portrait-container');
       if (profile.portrait) { document.getElementById('sb-portrait').src = profile.portrait; portraitContainer.classList.remove('hidden'); } 
