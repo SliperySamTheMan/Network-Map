@@ -149,6 +149,7 @@
     const linesLayerGroup = L.layerGroup().addTo(map);
     const nodesLayerGroup = L.layerGroup().addTo(map);
     let PROFILES = [];
+    let selectedProfileId = null;
 
     const orgContainer = document.getElementById('org-scroll-container');
     const orgCanvas = document.getElementById('org-canvas-content');
@@ -184,8 +185,6 @@
     function renderNetwork() {
       nodesLayerGroup.clearLayers();
       linesLayerGroup.clearLayers();
-      renderNetwork._drawnHierarchy = new Set();
-      renderNetwork._drawnLateral = new Set();
       
       const selectedOrg = document.getElementById('select-org-filter').value;
       let activeProfiles = PROFILES;
@@ -197,32 +196,56 @@
       }
       if (activeProfiles.length === 0) return;
 
-      activeProfiles.forEach(p => {
-        const higherConnections = p.supervisorIds || [];
-        const lowerConnections = p.subordinateIds || [];
-        [...higherConnections, ...lowerConnections].forEach(targetId => {
-          const target = activeProfiles.find(t => t.id === targetId);
-          if (target && target.id !== p.id) {
-            const pairKey = [p.id, target.id].sort().join(':');
-            if (! renderNetwork._drawnHierarchy.has(pairKey)) {
-              renderNetwork._drawnHierarchy.add(pairKey);
-              L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#ef4444', weight: 2.5, opacity: 0.7, dashArray: '6, 6' }).addTo(linesLayerGroup);
-            }
-          }
-        });
+      // Only draw red/green lines once a user profile is selected:
+      // Show the selected user's immediate connections (Hop 1) and those immediate connections' direct lines (Hop 2), no further.
+      if (selectedProfileId) {
+        const selected = PROFILES.find(p => p.id === selectedProfileId);
+        if (selected) {
+          const drawnHierarchy = new Set();
+          const drawnLateral = new Set();
+          const visibleById = new Map(activeProfiles.map(p => [p.id, p]));
 
-        const lateralConnections = p.lateralIds || [];
-        lateralConnections.forEach(targetId => {
-          const target = activeProfiles.find(t => t.id === targetId);
-          if (target && target.id !== p.id) {
-            const pairKey = [p.id, target.id].sort().join(':');
-            if (! renderNetwork._drawnLateral.has(pairKey)) {
-              renderNetwork._drawnLateral.add(pairKey);
-              L.polyline([[p.lat, p.lng], [target.lat, target.lng]], { color: '#16a34a', weight: 3.5, opacity: 0.9, lineCap: 'round', dashArray: '1, 8' }).addTo(linesLayerGroup);
-            }
-          }
-        });
-      });
+          const immediateIds = new Set([
+            ...(selected.supervisorIds || []),
+            ...(selected.subordinateIds || []),
+            ...(selected.lateralIds || [])
+          ]);
+
+          const lineOriginProfiles = [selected];
+          immediateIds.forEach(id => {
+            const neighbor = PROFILES.find(p => p.id === id);
+            if (neighbor && neighbor.id !== selected.id) lineOriginProfiles.push(neighbor);
+          });
+
+          lineOriginProfiles.forEach(src => {
+            if (!visibleById.has(src.id)) return;
+
+            const hierarchyTargets = [...(src.supervisorIds || []), ...(src.subordinateIds || [])];
+            hierarchyTargets.forEach(targetId => {
+              const target = visibleById.get(targetId);
+              if (target && target.id !== src.id) {
+                const pairKey = [src.id, target.id].sort().join(':');
+                if (!drawnHierarchy.has(pairKey)) {
+                  drawnHierarchy.add(pairKey);
+                  L.polyline([[src.lat, src.lng], [target.lat, target.lng]], { color: '#ef4444', weight: 2.5, opacity: 0.75, dashArray: '6, 6' }).addTo(linesLayerGroup);
+                }
+              }
+            });
+
+            const lateralTargets = src.lateralIds || [];
+            lateralTargets.forEach(targetId => {
+              const target = visibleById.get(targetId);
+              if (target && target.id !== src.id) {
+                const pairKey = [src.id, target.id].sort().join(':');
+                if (!drawnLateral.has(pairKey)) {
+                  drawnLateral.add(pairKey);
+                  L.polyline([[src.lat, src.lng], [target.lat, target.lng]], { color: '#16a34a', weight: 3.5, opacity: 0.9, lineCap: 'round', dashArray: '1, 8' }).addTo(linesLayerGroup);
+                }
+              }
+            });
+          });
+        }
+      }
 
       const zoom = map.getZoom();
       const clusterEnabled = document.getElementById('toggle-clustering').checked;
@@ -357,8 +380,10 @@
     function openSidebarById(id) { const p = PROFILES.find(x => x.id === id); if(p) openSidebar(p); }
 
     function openSidebar(profile) {
+      selectedProfileId = profile.id;
       document.getElementById('left-sidebar').classList.add('active');
       setTimeout(() => map.invalidateSize(), 50); 
+      renderNetwork();
       map.flyTo([profile.lat, profile.lng], 10, { duration: 0.5 });
       resetOrgChartPosition();
 
@@ -367,7 +392,7 @@
       document.getElementById('sb-org').textContent = profile.organization || '--------';
       
       const currentApi = new URLSearchParams(window.location.search).get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
-      document.getElementById('sb-seemore').href = `profile.html?v=16&id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
+      document.getElementById('sb-seemore').href = `profile.html?v=17&id=${profile.id}&api=${encodeURIComponent(currentApi)}`;
 
       const portraitContainer = document.getElementById('sb-portrait-container');
       if (profile.portrait) { document.getElementById('sb-portrait').src = profile.portrait; portraitContainer.classList.remove('hidden'); } 
@@ -396,7 +421,12 @@
       orgCanvasContent.innerHTML = buildOrgTreeHtml(profile);
     }
 
-    function closeSidebar() { document.getElementById('left-sidebar').classList.remove('active'); setTimeout(() => map.invalidateSize(), 50); }
+    function closeSidebar() {
+      selectedProfileId = null;
+      document.getElementById('left-sidebar').classList.remove('active');
+      renderNetwork();
+      setTimeout(() => map.invalidateSize(), 50);
+    }
 
     function applyProfilesToMap(rawList) {
       if (!Array.isArray(rawList)) {

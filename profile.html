@@ -60,17 +60,17 @@
 </head>
 <body class="flex flex-col">
 
+  <!-- Top-Left Back to Map Button -->
+  <a id="btn-back" href="#" class="group fixed top-4 left-4 z-40 inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white text-sm font-bold py-2.5 px-5 rounded-[2px] border border-slate-900 transition-all shadow-md cursor-pointer">
+    <i class="fa-solid fa-arrow-left group-hover:-translate-x-1 transition-transform"></i> 
+    Back to Map
+  </a>
+
   <!-- Main Three-Column Layout -->
   <div class="flex h-screen w-full max-w-[1600px] mx-auto p-6 gap-8">
     
     <!-- LEFT COLUMN: Identity, Org Chart, Misconduct -->
-    <div class="w-[350px] shrink-0 flex flex-col h-full overflow-y-auto custom-scroll pr-4 pb-12">
-      
-      <!-- Back to Map Button - Added mt-2 for white space above -->
-      <a id="btn-back" href="#" class="group flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-900 text-white font-bold py-3 px-4 rounded-xl transition-all w-full mt-2 mb-8 shadow-md shrink-0 cursor-pointer">
-        <i class="fa-solid fa-arrow-left group-hover:-translate-x-1 transition-transform"></i> 
-        Back to Map
-      </a>
+    <div class="w-[350px] shrink-0 flex flex-col h-full overflow-y-auto custom-scroll pr-4 pb-12 pt-12 min-[1940px]:pt-2">
 
       <!-- Portrait & ID -->
       <div class="flex flex-col items-center text-center mb-6">
@@ -170,7 +170,7 @@
       const apiEndpoint = urlParams.get('api') || 'https://projectostracon.com/wp-json/geonet/v1/profiles';
       CURRENT_API_ENDPOINT = apiEndpoint;
 
-      document.getElementById('btn-back').href = `index.html?v=16&api=${encodeURIComponent(apiEndpoint)}`;
+      document.getElementById('btn-back').href = `index.html?v=17&api=${encodeURIComponent(apiEndpoint)}`;
 
       if(!targetId) {
           document.getElementById('p-name').textContent = "Error: No Profile ID provided.";
@@ -236,7 +236,7 @@
       const imgHtml = p.portrait ? `<img src="${p.portrait}" class="w-full h-full object-cover">` : `<i class="fa-solid fa-user text-white text-xs"></i>`;
       
       return `
-        <a href="?v=16&id=${p.id}&api=${encodeURIComponent(CURRENT_API_ENDPOINT)}" class="flex flex-col items-center group no-underline">
+        <a href="?v=17&id=${p.id}&api=${encodeURIComponent(CURRENT_API_ENDPOINT)}" class="flex flex-col items-center group no-underline">
           <div class="w-[38px] h-[38px] rounded-md flex items-center justify-center overflow-hidden mb-1 shadow-sm ${activeClass}">
             ${imgHtml}
           </div>
